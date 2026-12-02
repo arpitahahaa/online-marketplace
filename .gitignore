@@ -1,0 +1,11 @@
+target/
+.tools/
+.m2repo/
+data/
+.idea/
+.vscode/
+*.iml
+.env
+*.log
+.marketplace.pid
+.presentation-build/
