@@ -12,8 +12,10 @@ import edu.marketplace.domain.OrderStatus;
 import edu.marketplace.domain.OrderSummary;
 import edu.marketplace.domain.Product;
 import edu.marketplace.domain.Role;
+import edu.marketplace.domain.SavedPaymentMethod;
 import edu.marketplace.domain.SalesByMonth;
 import edu.marketplace.domain.UserAccount;
+import edu.marketplace.domain.WishlistEntry;
 import edu.marketplace.service.AuthService;
 import edu.marketplace.service.ProductService;
 import jakarta.servlet.http.HttpServlet;
@@ -46,6 +48,10 @@ public class MarketplaceServlet extends HttpServlet {
         String path = path(request);
         try {
             if (expireInactiveSession(request, response)) return;
+            if ("/admin/activity/updates".equals(path)) {
+                adminActivityUpdates(request, response);
+                return;
+            }
             String body = switch (path) {
                 case "/", "/shop" -> home(request);
                 case "/product" -> productPage(request);
@@ -94,6 +100,8 @@ public class MarketplaceServlet extends HttpServlet {
                 case "/account/address/add" -> addAddress(request, response);
                 case "/account/address/remove" -> removeAddress(request, response);
                 case "/account/address/default" -> defaultAddress(request, response);
+                case "/account/payment/add" -> addPaymentMethod(request, response);
+                case "/account/payment/remove" -> removePaymentMethod(request, response);
                 case "/seller/product/save" -> saveProduct(request, response);
                 case "/seller/product/archive" -> archiveSellerProduct(request, response);
                 case "/seller/order/status" -> sellerOrderStatus(request, response);
@@ -248,11 +256,19 @@ public class MarketplaceServlet extends HttpServlet {
                     .append(Html.escape(address.city())).append(" ").append(Html.escape(address.postalCode()))
                     .append("</option>");
         }
+        List<SavedPaymentMethod> savedMethods = buyers.findDemoPaymentMethods(user.id());
+        StringBuilder paymentOptions = new StringBuilder("<option value='CASH_ON_DELIVERY' selected>Cash on delivery</option>");
+        for (SavedPaymentMethod method : savedMethods) {
+            paymentOptions.append("<option value='").append(Html.escape(method.code())).append("'>")
+                    .append(Html.escape(method.displayName())).append("</option>");
+        }
         return "<div class='toolbar'><div><p class='eyebrow'>Almost there</p><h1>Review your order</h1></div><a href='/cart'>Edit cart</a></div>"
-                + "<section class='panel'><div class='panel-head'><h2>Order summary</h2><span class='pill neutral'>Cash on delivery</span></div>" + items
-                + "<div class='panel-head'><strong>Total due on delivery</strong><strong>" + price(total) + "</strong></div>"
+                + "<section class='panel'><div class='panel-head'><h2>Order summary</h2><span class='pill neutral'>Payment selected below</span></div>" + items
+                + "<div class='panel-head'><strong>Order total</strong><strong>" + price(total) + "</strong></div>"
                 + "<form method='post' action='/checkout'>" + Html.csrfInput(request.getSession())
                 + "<label class='field'><span>Delivery address</span><select name='addressId' required>" + addressOptions + "</select></label>"
+                + "<label class='field'><span>Payment method</span><select name='paymentMethod'>" + paymentOptions + "</select></label>"
+                + "<p class='subtle'>Demo UPI and card selections are recorded for the project demo only. No payment is processed and no card details are collected.</p>"
                 + Html.button("Place order", "btn") + "</form></section>";
     }
 
@@ -269,11 +285,22 @@ public class MarketplaceServlet extends HttpServlet {
     private String wishlistPage(HttpServletRequest request, HttpServletResponse response) throws SQLException, IOException {
         UserAccount user = requireRole(request, response, Role.BUYER);
         if (user == null) return null;
-        List<Product> list = buyers.findWishlist(user.id());
+        List<WishlistEntry> list = buyers.findWishlist(user.id());
         StringBuilder b = new StringBuilder("<div class='toolbar'><div><p class='eyebrow'>Saved for later</p><h1>Your wishlist</h1></div></div>");
         if (list.isEmpty()) return b.append("<div class='empty'>Your wishlist is empty. Save products while browsing.</div>").toString();
         b.append("<div class='product-grid'>");
-        for (Product p : list) b.append(productCard(p, request));
+        for (WishlistEntry entry : list) {
+            Product p = entry.product();
+            b.append("<article class='product-card'><a class='product-info' href='/product?id=").append(p.id()).append("'><h3>")
+                    .append(Html.escape(p.name())).append("</h3><p>").append(Html.escape(p.description())).append("</p><span class='product-price'>")
+                    .append(price(p.price())).append("</span></a>");
+            int comparison = p.price().compareTo(entry.savedPrice());
+            if (comparison < 0) b.append("<p class='price-change price-down'>Price dropped from ").append(price(entry.savedPrice())).append(" since you saved it.</p>");
+            else if (comparison > 0) b.append("<p class='price-change'>Price changed from ").append(price(entry.savedPrice())).append(" since you saved it.</p>");
+            else b.append("<p class='price-change subtle'>Price unchanged since saved.</p>");
+            b.append("<div class='product-info'>").append(wishlistForm(p.id(), request.getSession(), "Remove from wishlist", "/wishlist"))
+                    .append("</div></article>");
+        }
         return b.append("</div>").toString();
     }
 
@@ -281,6 +308,7 @@ public class MarketplaceServlet extends HttpServlet {
         UserAccount user = requireRole(request, response, Role.BUYER);
         if (user == null) return null;
         List<BuyerAddress> addresses = buyers.findAddresses(user.id());
+        List<SavedPaymentMethod> paymentMethods = buyers.findDemoPaymentMethods(user.id());
         List<Product> recent = buyers.findRecentlyViewed(user.id(), 6);
         StringBuilder b = new StringBuilder("<div class='toolbar'><div><p class='eyebrow'>Your details</p><h1>Account overview</h1></div></div>")
                 .append("<section class='panel'><h2>Personal details</h2><form method='post' action='/account/profile'>")
@@ -305,8 +333,23 @@ public class MarketplaceServlet extends HttpServlet {
                 .append(Html.input("Recipient", "recipient", "text", user.name(), true)).append(Html.input("Address", "address", "text", "", true))
                 .append(Html.input("City", "city", "text", "", true)).append(Html.input("Postal code", "postalCode", "text", "", true))
                 .append("</div>").append(Html.button("Add address", "btn btn-small")).append("</form></section>")
-                .append("<section class='panel'><h2>Payment options</h2><div class='address-card'><div><strong>Cash on delivery</strong><div class='subtle'>Available for this demo checkout</div></div><span class='pill neutral'>Default</span></div>")
-                .append("<p class='subtle'>No card numbers are collected or stored by this classroom app.</p></section></div>");
+                .append("<section class='panel'><h2>Payment methods</h2><div class='address-card'><div><strong>Cash on delivery</strong><div class='subtle'>Always available at checkout</div></div><span class='pill neutral'>Available</span></div>");
+        for (SavedPaymentMethod method : paymentMethods) {
+            b.append("<div class='address-card'><div><strong>").append(Html.escape(method.displayName()))
+                    .append("</strong><div class='subtle'>Demo choice only · no payment credentials stored</div></div><form method='post' action='/account/payment/remove'>")
+                    .append(Html.csrfInput(request.getSession())).append("<input type='hidden' name='methodId' value='").append(method.id())
+                    .append("'><button class='btn btn-small btn-danger' type='submit'>Remove</button></form></div>");
+        }
+        b.append("<p class='subtle'>These UPI/card options only demonstrate account management. They do not process payments. Never enter real card or bank details here.</p>");
+        if (paymentMethods.stream().noneMatch(method -> method.code().equals("DEMO_UPI"))) {
+            b.append("<form method='post' action='/account/payment/add'>").append(Html.csrfInput(request.getSession()))
+                    .append("<input type='hidden' name='method' value='DEMO_UPI'>").append(Html.button("Add demo UPI", "btn btn-small btn-secondary")).append("</form>");
+        }
+        if (paymentMethods.stream().noneMatch(method -> method.code().equals("DEMO_CARD"))) {
+            b.append("<form method='post' action='/account/payment/add'>").append(Html.csrfInput(request.getSession()))
+                    .append("<input type='hidden' name='method' value='DEMO_CARD'>").append(Html.button("Add demo card option", "btn btn-small btn-secondary")).append("</form>");
+        }
+        b.append("</section></div>");
         b.append("<section class='panel'><div class='panel-head'><h2>Recently viewed</h2><span class='subtle'>Your latest product views</span></div>");
         if (recent.isEmpty()) b.append("<p class='muted'>Products you open will appear here.</p>");
         else { b.append("<div class='product-grid'>"); for (Product p : recent) b.append(productCard(p, request)); b.append("</div>"); }
@@ -339,7 +382,10 @@ public class MarketplaceServlet extends HttpServlet {
             }
             b.append("</div>");
         }
-        b.append("</section><section class='panel'><div class='panel-head'><h2>Inventory overview</h2><span class='subtle'>Alert threshold: 5 items</span></div>");
+        b.append("</section><section class='panel'><div class='panel-head'><h2>Inventory overview</h2><span class='subtle'>Current stock by active listing</span></div>");
+        List<Product> activeInventory = ownProducts.stream().filter(Product::active).toList();
+        b.append(InventoryChart.render(activeInventory));
+        b.append("<h3 style='margin-top:22px'>Low-stock alerts <span class='subtle'>(5 items or fewer)</span></h3>");
         if (lowStock.isEmpty()) b.append("<p class='muted'>No low-stock alerts.</p>");
         else { b.append("<div class='stack'>"); for (Product p : lowStock) b.append("<div class='address-card'><strong>").append(Html.escape(p.name())).append("</strong><span class='pill low'>Only ").append(p.stock()).append(" left</span></div>"); b.append("</div>"); }
         b.append("</section><section class='panel'><h2>Product listings</h2><div class='table-wrap'><table><thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Status</th><th>Update</th></tr></thead><tbody>");
@@ -367,7 +413,7 @@ public class MarketplaceServlet extends HttpServlet {
         List<UserAccount> allUsers = users.findAll();
         List<UserAccount> activeSellers = allUsers.stream()
                 .filter(account -> account.role() == Role.SELLER && account.active()).toList();
-        StringBuilder b = new StringBuilder("<script>setTimeout(()=>location.reload(),15000)</script><div class='toolbar'><div><p class='eyebrow'>System overview</p><h1>Admin dashboard</h1></div><span class='pill'>Live · refreshes every 15 sec</span></div>")
+        StringBuilder b = new StringBuilder("<div class='toolbar'><div><p class='eyebrow'>System overview</p><h1>Admin dashboard</h1></div><span class='pill'>Activity stream · checks every 3 sec</span></div>")
                 .append("<div class='dashboard-grid'><div class='metric'><small>Buyers</small><strong>").append(summary.buyers())
                 .append("</strong></div><div class='metric'><small>Sellers</small><strong>").append(summary.sellers())
                 .append("</strong></div><div class='metric'><small>Products</small><strong>").append(summary.products())
@@ -412,11 +458,30 @@ public class MarketplaceServlet extends HttpServlet {
         b.append("</section>");
         b.append("<section class='panel'><h2>Order management</h2><div class='table-wrap'><table><thead><tr><th>Order</th><th>Buyer</th><th>Seller</th><th>Total</th><th>Status</th><th>Update</th></tr></thead><tbody>");
         for (OrderSummary order : orders.findAll()) b.append(orderRow(order, request, "/admin/order/status"));
-        b.append("</tbody></table></div></section><section class='panel'><div class='panel-head'><h2>System activity</h2><span class='subtle'>Most recent events</span></div><div class='stack'>");
-        for (ActivityRepository.ActivityEvent event : activity.findRecent(25)) b.append("<div class='address-card'><div><strong>").append(Html.escape(event.type())).append("</strong><div>").append(Html.escape(event.details()))
-                .append("</div><div class='subtle'>").append(event.actorName() == null ? "Guest or system" : Html.escape(event.actorName()) + " · " + Html.escape(event.actorEmail()))
-                .append("</div></div><span class='subtle'>").append(event.createdAt().format(DateTimeFormatter.ofPattern("dd MMM, HH:mm"))).append("</span></div>");
-        return b.append("</div></section>").toString();
+        List<ActivityRepository.ActivityEvent> recentEvents = activity.findRecent(25);
+        long latestEventId = recentEvents.stream().mapToLong(ActivityRepository.ActivityEvent::id).max().orElse(0);
+        b.append("</tbody></table></div></section><section class='panel'><div class='panel-head'><h2>System activity</h2><span class='subtle'>New actions appear automatically</span></div>")
+                .append("<div class='stack' id='system-activity' data-after-id='").append(latestEventId).append("'>");
+        for (ActivityRepository.ActivityEvent event : recentEvents) b.append(activityCard(event));
+        return b.append("</div></section><script>(function(){const feed=document.getElementById('system-activity');if(!feed)return;let cursor=Number(feed.dataset.afterId||0),busy=false;async function poll(){if(busy)return;busy=true;try{const response=await fetch('/admin/activity/updates?after='+cursor,{cache:'no-store',headers:{'Accept':'text/html'}});if(!response.ok)return;const template=document.createElement('template');template.innerHTML=await response.text();for(const item of template.content.querySelectorAll('[data-event-id]')){const id=Number(item.dataset.eventId);if(id>cursor){feed.prepend(item);cursor=id;}}feed.dataset.afterId=String(cursor);while(feed.children.length>100)feed.lastElementChild.remove();}catch(error){}finally{busy=false;}}poll();window.setInterval(poll,3000);})();</script>").toString();
+    }
+
+    private void adminActivityUpdates(HttpServletRequest request, HttpServletResponse response) throws SQLException, IOException {
+        if (requireRole(request, response, Role.ADMIN) == null) return;
+        long afterId = Math.max(0, number(request.getParameter("after"), 0));
+        response.setContentType("text/html; charset=UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        for (ActivityRepository.ActivityEvent event : activity.findAfter(afterId, 100)) {
+            response.getWriter().write(activityCard(event));
+        }
+    }
+
+    private static String activityCard(ActivityRepository.ActivityEvent event) {
+        return "<div class='address-card' data-event-id='" + event.id() + "'><div><strong>" + Html.escape(event.type())
+                + "</strong><div>" + Html.escape(event.details()) + "</div><div class='subtle'>"
+                + (event.actorName() == null ? "Guest or system" : Html.escape(event.actorName()) + " · " + Html.escape(event.actorEmail()))
+                + "</div></div><span class='subtle'>" + event.createdAt().format(DateTimeFormatter.ofPattern("dd MMM, HH:mm")) + "</span></div>";
     }
 
     private void login(HttpServletRequest request, HttpServletResponse response) throws SQLException, IOException {
@@ -478,11 +543,21 @@ public class MarketplaceServlet extends HttpServlet {
         List<CartLine> lines = cart(request.getSession()).entrySet().stream().map(e -> new CartLine(e.getKey(), e.getValue())).toList();
         BuyerAddress deliveryAddress = buyers.findAddress(user.id(), number(request.getParameter("addressId"), 0))
                 .orElseThrow(() -> new IllegalArgumentException("Choose one of your saved delivery addresses."));
-        List<Long> orderIds = orders.placeOrders(user.id(), lines, "CASH_ON_DELIVERY", deliveryAddress);
+        String paymentMethod = request.getParameter("paymentMethod");
+        if (paymentMethod == null || paymentMethod.isBlank()) paymentMethod = "CASH_ON_DELIVERY";
+        if (!"CASH_ON_DELIVERY".equals(paymentMethod) && !buyers.hasDemoPaymentMethod(user.id(), paymentMethod)) {
+            throw new IllegalArgumentException("Choose a payment option saved to your account.");
+        }
+        List<Long> orderIds = orders.placeOrders(user.id(), lines, paymentMethod, deliveryAddress);
         activity.log(user.id(), "ORDER_CONFIRMED", "Buyer confirmed " + orderIds.size() + " seller order(s).");
         cart(request.getSession()).clear();
         String references = orderIds.stream().map(id -> "#" + id).reduce((left, right) -> left + ", " + right).orElse("");
-        flash(request.getSession(), "Order " + references + " placed. Pay cash on delivery.");
+        String paymentLabel = switch (paymentMethod) {
+            case "DEMO_UPI" -> "UPI demo option recorded; no payment was processed.";
+            case "DEMO_CARD" -> "Card demo option recorded; no payment was processed.";
+            default -> "Pay cash on delivery.";
+        };
+        flash(request.getSession(), "Order " + references + " placed. " + paymentLabel);
         response.sendRedirect("/orders");
     }
 
@@ -531,6 +606,23 @@ public class MarketplaceServlet extends HttpServlet {
         buyers.setDefaultAddress(user.id(), number(request.getParameter("addressId"), 0));
         activity.log(user.id(), "ADDRESS_DEFAULT_CHANGED", "Buyer changed the default delivery address.");
         flash(request.getSession(), "Default address updated."); response.sendRedirect("/account");
+    }
+
+    private void addPaymentMethod(HttpServletRequest request, HttpServletResponse response) throws SQLException, IOException {
+        UserAccount user = requireRole(request, response, Role.BUYER); if (user == null) return;
+        String method = request.getParameter("method");
+        buyers.addDemoPaymentMethod(user.id(), method);
+        activity.log(user.id(), "PAYMENT_METHOD_ADDED", "Buyer saved a demo payment option.");
+        flash(request.getSession(), "Demo payment option saved. No payment details were collected.");
+        response.sendRedirect("/account");
+    }
+
+    private void removePaymentMethod(HttpServletRequest request, HttpServletResponse response) throws SQLException, IOException {
+        UserAccount user = requireRole(request, response, Role.BUYER); if (user == null) return;
+        buyers.removeDemoPaymentMethod(user.id(), number(request.getParameter("methodId"), 0));
+        activity.log(user.id(), "PAYMENT_METHOD_REMOVED", "Buyer removed a demo payment option.");
+        flash(request.getSession(), "Demo payment option removed.");
+        response.sendRedirect("/account");
     }
 
     private void saveProduct(HttpServletRequest request, HttpServletResponse response) throws SQLException, IOException {

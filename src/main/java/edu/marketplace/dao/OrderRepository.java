@@ -16,16 +16,22 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /** Creates and reads orders. Checkout locks product rows so inventory cannot go negative. */
 public class OrderRepository {
+    private static final Set<String> ALLOWED_PAYMENT_METHODS = Set.of("CASH_ON_DELIVERY", "DEMO_UPI", "DEMO_CARD");
+
     public List<Long> placeOrders(long buyerId, List<CartLine> requestedLines, String paymentMethod,
                                   BuyerAddress deliveryAddress) throws SQLException {
         if (buyerId <= 0 || requestedLines == null || requestedLines.isEmpty()) {
             throw new IllegalArgumentException("A buyer and at least one cart item are required.");
         }
         if (deliveryAddress == null) throw new IllegalArgumentException("Choose a delivery address before placing your order.");
+        if (paymentMethod == null || !ALLOWED_PAYMENT_METHODS.contains(paymentMethod)) {
+            throw new IllegalArgumentException("Choose a supported payment option.");
+        }
         Map<Long, Integer> quantities = new TreeMap<>();
         for (CartLine line : requestedLines) {
             if (line.productId() <= 0 || line.quantity() <= 0) {
@@ -37,6 +43,16 @@ public class OrderRepository {
         try (Connection connection = Database.getConnection()) {
             connection.setAutoCommit(false);
             try {
+                if (!"CASH_ON_DELIVERY".equals(paymentMethod)) {
+                    try (PreparedStatement savedMethod = connection.prepareStatement(
+                            "SELECT 1 FROM customer_payment_methods WHERE buyer_id = ? AND label = ?")) {
+                        savedMethod.setLong(1, buyerId);
+                        savedMethod.setString(2, paymentMethod);
+                        try (ResultSet row = savedMethod.executeQuery()) {
+                            if (!row.next()) throw new IllegalArgumentException("Choose a demo payment option saved to this buyer account.");
+                        }
+                    }
+                }
                 Map<Long, List<LockedProduct>> productsBySeller = new TreeMap<>();
                 String lockSql = "SELECT seller_id, name, price, stock, active FROM products WHERE id = ? FOR UPDATE";
                 try (PreparedStatement lock = connection.prepareStatement(lockSql)) {

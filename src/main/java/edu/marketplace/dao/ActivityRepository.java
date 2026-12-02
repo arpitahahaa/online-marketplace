@@ -25,23 +25,40 @@ public class ActivityRepository {
 
     public List<ActivityEvent> findRecent(int limit) throws SQLException {
         int safeLimit = Math.max(1, Math.min(limit, 200));
-        String sql = "SELECT a.event_type, a.details, a.created_at, u.name AS actor_name, u.email AS actor_email "
+        String sql = "SELECT a.id, a.event_type, a.details, a.created_at, u.name AS actor_name, u.email AS actor_email "
                 + "FROM activity_log a LEFT JOIN users u ON u.id = a.actor_id "
-                + "ORDER BY a.created_at DESC LIMIT ?";
+                + "ORDER BY a.created_at DESC, a.id DESC LIMIT ?";
         List<ActivityEvent> events = new ArrayList<>();
         try (Connection connection = Database.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, safeLimit);
             try (ResultSet rows = statement.executeQuery()) {
-                while (rows.next()) {
-                    events.add(new ActivityEvent(rows.getString("event_type"), rows.getString("details"),
-                            rows.getTimestamp("created_at").toLocalDateTime(),
-                            rows.getString("actor_name"), rows.getString("actor_email")));
-                }
+                while (rows.next()) events.add(map(rows));
             }
         }
         return events;
     }
 
-    public record ActivityEvent(String type, String details, LocalDateTime createdAt, String actorName, String actorEmail) {}
+    public List<ActivityEvent> findAfter(long afterId, int limit) throws SQLException {
+        int safeLimit = Math.max(1, Math.min(limit, 200));
+        String sql = "SELECT a.id, a.event_type, a.details, a.created_at, u.name AS actor_name, u.email AS actor_email "
+                + "FROM activity_log a LEFT JOIN users u ON u.id = a.actor_id WHERE a.id > ? ORDER BY a.id ASC LIMIT ?";
+        List<ActivityEvent> events = new ArrayList<>();
+        try (Connection connection = Database.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, Math.max(0, afterId));
+            statement.setInt(2, safeLimit);
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) events.add(map(rows));
+            }
+        }
+        return events;
+    }
+
+    private static ActivityEvent map(ResultSet row) throws SQLException {
+        return new ActivityEvent(row.getLong("id"), row.getString("event_type"), row.getString("details"),
+                row.getTimestamp("created_at").toLocalDateTime(), row.getString("actor_name"), row.getString("actor_email"));
+    }
+
+    public record ActivityEvent(long id, String type, String details, LocalDateTime createdAt, String actorName, String actorEmail) {}
 }

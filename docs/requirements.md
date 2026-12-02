@@ -1,44 +1,43 @@
-# Requirements and implementation map
+# Review 2 requirements and evidence
 
-This document maps the assignment brief to the implemented Java web marketplace. The Servlet web rubric applies to this online platform; the separate Java GUI rubric is for desktop applications.
+This project is a Java web application built with Servlets and JDBC, so the **Java Web Based Projects** rubric in the current challenge brief applies. The separate GUI rubric describes Servlet implementation and is inconsistent with its “GUI” label; this browser-based project should be assessed against the Java Web rubric.
 
-## Roles and workflows
+## Review 2 project requirements
 
-| Role | Assignment requirement | Shared project support |
-|---|---|---|
-| Buyer | Browse, search, filter, and sort products | `ProductRepository.findActive` |
-| Buyer | Purchase and track orders and delivery details | `OrderRepository.placeOrder` and buyer order queries |
-| Buyer | Wishlist and recently viewed products | `BuyerRepository` |
-| Buyer | Account details, delivery addresses, default address, and COD payment option | `/account`, `/checkout`, `BuyerRepository`, and order delivery snapshots |
-| Seller | List products and manage inventory | `ProductService` and `ProductRepository` |
-| Seller | Process orders | `OrderRepository.updateStatus` |
-| Seller | Low-stock alerts and sales trends | `DashboardRepository` |
-| Admin | Create/edit/remove users and add/edit/archive products | Admin dashboard, `AuthService`, `ProductService`, and repositories |
-| Admin | View orders and system activity | `OrderRepository` and `ActivityRepository` |
+| Requirement | Project evidence |
+|---|---|
+| Project structure | Java sources are organized into `config`, `dao`, `domain`, `security`, `service`, and `web` packages. |
+| Database design and connectivity | H2 and MySQL schemas, JDBC repositories, prepared statements, and transactional checkout are included. |
+| UI, aesthetics, and responsiveness | The interface uses shared CSS with responsive product grids, forms, tables, and dashboards. |
+| Presentation visuals | The deck includes architecture, database, and checkout flow diagrams. Add current application screenshots before submission if available. |
+| Public project repository | The source repository is public and the setup instructions are in `README.md`. |
+| Code quality | Services, repositories, and domain records separate validation, data access, and presentation. Run `mvn test` and `mvn package` before submitting. |
 
-## Design choices to state in the presentation
+## Current Java Web rubric — 17 marks
 
-- Public registration creates buyer accounts. Admins provision seller and admin accounts.
-- A cart may contain products from multiple sellers. Checkout creates one fulfillment order per seller while committing all inventory changes together.
-- Payment is modeled as cash on delivery for the classroom MVP; no card number is stored.
-- Checkout locks product rows and decrements inventory inside the same transaction as order creation.
-- Product and user removal is represented by an inactive flag so old orders remain readable.
-- Checkout requires an address owned by the signed-in buyer and snapshots the recipient and destination onto the order.
-- Admin and seller order changes are role-checked; seller changes follow the allowed fulfillment sequence.
+| Criterion | Marks | Evidence / remaining action |
+|---|---:|---|
+| Code quality and testing | 10 | Modular Java 17 Servlet/JDBC code. The automated test suite is in `src/test`; run it and include the passing result in the presentation. Review code comments and formatting before submission. |
+| Teamwork and collaboration | 5 | Add actual member names, responsibilities, and evidence such as commits, reviews, or meeting notes. This section must be completed by the team; do not invent contributions. |
+| Innovation / extra effort | 2 | Multi-seller checkout, wishlist price-change notices, recently viewed products, seller inventory and sales charts, low-stock alerts, and admin activity updates. |
 
-## Rubric evidence to include
+## Implemented marketplace workflows
 
-- **Problem understanding and solution design (8):** role workflows, request flow, security boundaries, and database relationship diagram.
-- **Core Java concepts (10):** domain records/enums, service validation, generic repository interface, cart collections, PBKDF2 password hashing, and exception handling.
-- **Database integration with JDBC (8):** prepared statements, repository classes, generated keys, transactions, rollback, and row locking during checkout.
-- **Servlets and web integration (7):** embedded Tomcat, Servlet routes, session authentication, CSRF protection, role checks, and responsive HTML/CSS.
-- **Separate GUI rubric:** not applicable to this browser-based Servlet project. It would require a desktop Java GUI and explicit GUI-focused concurrency evidence.
+- **Buyer:** browse, search, filter, sort, save favorites, see wishlist price changes, manage account details and delivery addresses, add demo payment choices, checkout, and track orders.
+- **Seller:** manage listings and stock, process orders, see low-stock alerts, inspect stock levels in a chart, and view monthly sales.
+- **Admin:** manage accounts, products, and orders; the activity panel checks for new events every three seconds without reloading the whole page.
 
-## Suggested presentation order
+## Safe demo payment behavior
 
-1. Problem and roles
-2. Main buyer, seller, and admin workflows
-3. Architecture and project structure
-4. Database design and JDBC transaction flow
-5. Buyer, seller, and admin workflows, supported by the editable diagrams in the project presentation
-6. Rubric mapping, setup instructions, and repository link
+Cash on delivery is available. UPI and card entries are demo choices only: they record the selected method with an opaque local identifier, do not connect to a payment provider, and never ask for card or bank credentials. Do not enter real payment details.
+
+## Database upgrades
+
+The H2 startup schema adds the wishlist saved-price column and fills it for older local wishlist entries. For an existing MySQL database created from an older version of `schema.sql`, run `src/main/resources/db/schema-mysql-upgrade.sql` once before starting the new app. Fresh MySQL databases can use the updated `schema.sql` directly.
+
+## Submission checklist
+
+- Run `mvn test` and `mvn package`; record the actual results.
+- Add the real team contribution details and supporting evidence.
+- Check that the presentation and public repository links open for reviewers.
+- Submit the presentation and repository URL through the instructor’s form. The challenge page listed 30 November 2026 as its deadline; confirm whether late submissions are accepted.

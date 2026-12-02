@@ -57,4 +57,4 @@ Order items copy the product name and unit price at checkout. This preserves the
 
 Checkout also copies the selected buyer address onto the order. Later changes to the address book do not change an existing order's destination.
 
-The `customer_payment_methods` table is reserved for a payment-provider token and a safe display label. The application must never store full payment card details.
+The local demo stores only an opaque `local-demo-*` marker and a `DEMO_UPI` or `DEMO_CARD` label in `customer_payment_methods`. It does not store a payment-provider token, card number, bank detail, or credential, and it does not process payments. The existing `provider_token` column is reused only to satisfy the starter schema; its value is not sent to a payment provider. Real payment processing is outside this project scope.

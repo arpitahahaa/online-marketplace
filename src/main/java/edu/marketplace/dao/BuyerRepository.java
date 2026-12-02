@@ -3,6 +3,8 @@ package edu.marketplace.dao;
 import edu.marketplace.config.Database;
 import edu.marketplace.domain.BuyerAddress;
 import edu.marketplace.domain.Product;
+import edu.marketplace.domain.SavedPaymentMethod;
+import edu.marketplace.domain.WishlistEntry;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -12,6 +14,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 public class BuyerRepository {
     public boolean isInWishlist(long buyerId, long productId) throws SQLException {
@@ -25,8 +28,10 @@ public class BuyerRepository {
     }
 
     public void addToWishlist(long buyerId, long productId) throws SQLException {
-        String sql = "INSERT INTO wishlist_items (buyer_id, product_id) "
-                + "SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM wishlist_items WHERE buyer_id = ? AND product_id = ?)";
+        // Save the current product price as the buyer's comparison point.
+        String sql = "INSERT INTO wishlist_items (buyer_id, product_id, saved_price) "
+                + "SELECT ?, p.id, p.price FROM products p WHERE p.id = ? AND p.active = TRUE "
+                + "AND NOT EXISTS (SELECT 1 FROM wishlist_items WHERE buyer_id = ? AND product_id = ?)";
         try (Connection connection = Database.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, buyerId);
@@ -47,19 +52,71 @@ public class BuyerRepository {
         }
     }
 
-    public List<Product> findWishlist(long buyerId) throws SQLException {
-        String sql = "SELECT p.id, p.seller_id, p.name, p.description, p.price, p.stock, p.active "
+    public List<WishlistEntry> findWishlist(long buyerId) throws SQLException {
+        String sql = "SELECT p.id, p.seller_id, p.name, p.description, p.price, p.stock, p.active, w.saved_price "
                 + "FROM wishlist_items w JOIN products p ON p.id = w.product_id "
                 + "WHERE w.buyer_id = ? AND p.active = TRUE ORDER BY w.created_at DESC";
-        List<Product> products = new ArrayList<>();
+        List<WishlistEntry> products = new ArrayList<>();
         try (Connection connection = Database.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, buyerId);
             try (ResultSet rows = statement.executeQuery()) {
-                while (rows.next()) products.add(product(rows));
+                while (rows.next()) products.add(new WishlistEntry(product(rows), rows.getBigDecimal("saved_price")));
             }
         }
         return products;
+    }
+
+    public List<SavedPaymentMethod> findDemoPaymentMethods(long buyerId) throws SQLException {
+        String sql = "SELECT id, label FROM customer_payment_methods WHERE buyer_id = ? AND label IN ('DEMO_UPI', 'DEMO_CARD') ORDER BY id";
+        List<SavedPaymentMethod> methods = new ArrayList<>();
+        try (Connection connection = Database.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, buyerId);
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) methods.add(new SavedPaymentMethod(rows.getLong("id"), rows.getString("label")));
+            }
+        }
+        return methods;
+    }
+
+    public boolean hasDemoPaymentMethod(long buyerId, String code) throws SQLException {
+        if (!isDemoPaymentCode(code)) return false;
+        try (Connection connection = Database.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT 1 FROM customer_payment_methods WHERE buyer_id = ? AND label = ?")) {
+            statement.setLong(1, buyerId);
+            statement.setString(2, code);
+            try (ResultSet rows = statement.executeQuery()) { return rows.next(); }
+        }
+    }
+
+    public void addDemoPaymentMethod(long buyerId, String code) throws SQLException {
+        if (!isDemoPaymentCode(code)) throw new IllegalArgumentException("Choose one of the available demo payment options.");
+        if (hasDemoPaymentMethod(buyerId, code)) return;
+        String sql = "INSERT INTO customer_payment_methods (buyer_id, label, provider_token, last_four) VALUES (?, ?, ?, NULL)";
+        try (Connection connection = Database.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, buyerId);
+            statement.setString(2, code);
+            // An opaque local identifier satisfies the schema; it is not a payment-provider token.
+            statement.setString(3, "local-demo-" + UUID.randomUUID());
+            statement.executeUpdate();
+        }
+    }
+
+    public void removeDemoPaymentMethod(long buyerId, long methodId) throws SQLException {
+        try (Connection connection = Database.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "DELETE FROM customer_payment_methods WHERE buyer_id = ? AND id = ? AND label IN ('DEMO_UPI', 'DEMO_CARD')")) {
+            statement.setLong(1, buyerId);
+            statement.setLong(2, methodId);
+            statement.executeUpdate();
+        }
+    }
+
+    private static boolean isDemoPaymentCode(String code) {
+        return "DEMO_UPI".equals(code) || "DEMO_CARD".equals(code);
     }
 
     public void recordProductView(long buyerId, long productId) throws SQLException {

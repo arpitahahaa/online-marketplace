@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS order_items (
 CREATE TABLE IF NOT EXISTS wishlist_items (
     buyer_id BIGINT NOT NULL,
     product_id BIGINT NOT NULL,
+    saved_price DECIMAL(12,2) NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (buyer_id, product_id),
     CONSTRAINT fk_wishlist_buyer FOREIGN KEY (buyer_id) REFERENCES users(id),
@@ -104,7 +105,8 @@ CREATE TABLE IF NOT EXISTS customer_payment_methods (
     last_four CHAR(4),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_payment_method_buyer FOREIGN KEY (buyer_id) REFERENCES users(id),
-    INDEX idx_payment_methods_buyer (buyer_id)
+    INDEX idx_payment_methods_buyer (buyer_id),
+    UNIQUE KEY uq_payment_methods_buyer_label (buyer_id, label)
 );
 
 CREATE TABLE IF NOT EXISTS activity_log (
