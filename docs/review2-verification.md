@@ -7,7 +7,7 @@ This project is a browser-based Java Servlet/JDBC application. The Java Web Base
 - **Project structure:** Java code is separated into `config`, `dao`, `domain`, `security`, `service`, and `web` packages.
 - **Database design and connectivity:** H2 and MySQL schemas are included. JDBC repositories use prepared statements, and multi-seller checkout updates orders and stock in a transaction. The MySQL upgrade script documents the wishlist schema change.
 - **User interface:** Shared CSS supports the shop, forms, tables, and role-specific dashboards across screen sizes. Buyer, seller, and admin workflows are implemented.
-- **Presentation:** `submission/Online Marketplace Presentation Revised.pptx` contains architecture, database, and checkout flow diagrams.
+- **Presentation:** `submission/Online Marketplace Presentation Revised.pptx` contains architecture, database, and checkout flow diagrams, current buyer/seller/admin workflows, and the four-test result.
 - **Automated checks:** `mvn --batch-mode --no-transfer-progress verify` completed successfully on 5 December 2026: 4 tests passed, with 0 failures, 0 errors, and 0 skipped. The tests use an isolated in-memory H2 database.
 - **Continuous integration:** `.github/workflows/ci.yml` runs `mvn --batch-mode --no-transfer-progress clean verify` on pushes and pull requests to `main`, and supports manual dispatch. Check the workflow run for this commit before citing a hosted CI result.
 - **Public repository and setup:** The repository is public. `README.md` explains Java/Maven requirements, start and stop files, local demo data, database configuration, and safe demo payment behavior.

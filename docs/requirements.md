@@ -9,7 +9,7 @@ This project is a Java web application built with Servlets and JDBC, so the **Ja
 | Project structure | Java sources are organized into `config`, `dao`, `domain`, `security`, `service`, and `web` packages. |
 | Database design and connectivity | H2 and MySQL schemas, JDBC repositories, prepared statements, and transactional checkout are included. |
 | UI, aesthetics, and responsiveness | The interface uses shared CSS with responsive product grids, forms, tables, and dashboards. |
-| Presentation visuals | The deck in `submission/Online Marketplace Presentation Revised.pptx` includes the project architecture, database, and checkout flow diagrams. |
+| Presentation visuals | The deck in `submission/Online Marketplace Presentation Revised.pptx` includes architecture, database, checkout flow, buyer payment and price alerts, seller/admin workflows, and the verified four-test result. |
 | Public project repository | The source repository is public and the setup instructions are in `README.md`. |
 | Code quality | Services, repositories, and domain records separate validation, data access, and presentation. Four automated tests passed, and GitHub Actions is configured to run `clean verify` on pushes and pull requests to `main`. |
 
