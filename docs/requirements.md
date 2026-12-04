@@ -9,15 +9,15 @@ This project is a Java web application built with Servlets and JDBC, so the **Ja
 | Project structure | Java sources are organized into `config`, `dao`, `domain`, `security`, `service`, and `web` packages. |
 | Database design and connectivity | H2 and MySQL schemas, JDBC repositories, prepared statements, and transactional checkout are included. |
 | UI, aesthetics, and responsiveness | The interface uses shared CSS with responsive product grids, forms, tables, and dashboards. |
-| Presentation visuals | The deck includes architecture, database, and checkout flow diagrams. Add current application screenshots before submission if available. |
+| Presentation visuals | The deck in `submission/Online Marketplace Presentation Revised.pptx` includes the project architecture, database, and checkout flow diagrams. |
 | Public project repository | The source repository is public and the setup instructions are in `README.md`. |
-| Code quality | Services, repositories, and domain records separate validation, data access, and presentation. Run `mvn test` and `mvn package` before submitting. |
+| Code quality | Services, repositories, and domain records separate validation, data access, and presentation. Four automated tests passed, and GitHub Actions is configured to run `clean verify` on pushes and pull requests to `main`. |
 
 ## Current Java Web rubric — 17 marks
 
 | Criterion | Marks | Evidence / remaining action |
 |---|---:|---|
-| Code quality and testing | 10 | Modular Java 17 Servlet/JDBC code. The automated test suite is in `src/test`; run it and include the passing result in the presentation. Review code comments and formatting before submission. |
+| Code quality and testing | 10 | Modular Java 17 Servlet/JDBC code. `mvn --batch-mode --no-transfer-progress verify` succeeded locally on 5 December 2026: 4 tests passed, with 0 failures, errors, or skips. The first GitHub Actions run should be checked after the latest push. |
 | Teamwork and collaboration | 5 | Add actual member names, responsibilities, and evidence such as commits, reviews, or meeting notes. This section must be completed by the team; do not invent contributions. |
 | Innovation / extra effort | 2 | Multi-seller checkout, wishlist price-change notices, recently viewed products, seller inventory and sales charts, low-stock alerts, and admin activity updates. |
 
@@ -37,7 +37,9 @@ The H2 startup schema adds the wishlist saved-price column and fills it for olde
 
 ## Submission checklist
 
-- Run `mvn test` and `mvn package`; record the actual results.
+- Check the GitHub Actions run after the latest push and re-run `mvn --batch-mode --no-transfer-progress verify` after any further code edits.
 - Add the real team contribution details and supporting evidence.
 - Check that the presentation and public repository links open for reviewers.
 - Submit the presentation and repository URL through the instructor’s form. The challenge page listed 30 November 2026 as its deadline; confirm whether late submissions are accepted.
+
+See [`review2-verification.md`](review2-verification.md) for the detailed evidence and remaining submission items.
