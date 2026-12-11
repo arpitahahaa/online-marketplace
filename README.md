@@ -29,8 +29,5 @@ Run `mvn --batch-mode --no-transfer-progress verify` to compile the project, exe
 
 Run `src/main/resources/db/schema.sql` in MySQL 8 or later, then set `DB_URL`, `DB_USER`, and `DB_PASSWORD` before starting the app. For an existing MySQL database from an older project version, run `src/main/resources/db/schema-mysql-upgrade.sql` once first. For example, `DB_URL=jdbc:mysql://localhost:3306/marketplace?serverTimezone=UTC`. The default local run uses H2; the included schema and repositories use JDBC.
 
-## Submission preparation
-
-The classroom demo supports cash on delivery; it does not collect or store card numbers. The project presentation is in `submission/Online Marketplace Presentation Revised.pptx`. Review the evidence and remaining submission items in [`docs/review2-verification.md`](docs/review2-verification.md). The Java Web rubric also requires real team contribution evidence; add member names, responsibilities, and actual collaboration records before submitting. The challenge page listed 30 November 2026 as the deadline, so confirm that late submissions are accepted.
 
 Repository: https://github.com/arpitahahaa/online-marketplace
